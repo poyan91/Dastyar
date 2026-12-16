@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>دستیار من</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header,footer{display:flex;gap:8px;padding:10px;align-items:center}
+h1{font-size:18px;margin:0;flex:1}
+main{flex:1;overflow:auto;padding:10px}
+p{white-space:pre-wrap;padding:10px;border-radius:12px;border:1px solid #8886}
+p.me{background:#1b5ee833}
+input{flex:1;min-width:0;padding:12px;font:inherit}
+button{padding:12px;font:inherit}
+</style>
+</head>
+<body>
+<header><h1>دستیار من</h1><button id="key">کلید API</button></header>
+<main id="log"><p>سلام! اول کلید رایگان Gemini را وارد کن.</p></main>
+<footer><button id="mic" aria-label="صحبت">🎤</button><input id="q" placeholder="پیام..."><button id="send">ارسال</button></footer>
+<script>
+const $=id=>document.getElementById(id), history=[];
+let apiKey='';
+try{apiKey=localStorage.getItem('k')||''}catch(e){}
+function add(text,me){const p=document.createElement('p');p.textContent=text;if(me)p.className='me';$('log').append(p);p.scrollIntoView();return p}
+$('key').onclick=()=>{const k=prompt('کلید Gemini:');if(k){apiKey=k.trim();try{localStorage.setItem('k',apiKey)}catch(e){}}};
+let busy=false;
+async function send(){
+  const text=$('q').value.trim();
+  if(!text||busy)return;
+  if(!apiKey){add('اول دکمه‌ی «کلید API» را بزن.');return}
+  busy=true;$('q').value='';add(text,true);
+  const out=add('...');
+  const turn={role:'user',parts:[{text}]};
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},
+      body:JSON.stringify({systemInstruction:{parts:[{text:'تو دستیار فارسی‌زبان هستی. کوتاه و دوستانه جواب بده.'}]},contents:[...history,turn]})
+    });
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.error?.message||r.status);
+    const a=(d.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('');
+    if(!a)throw new Error('پاسخی نیامد');
+    out.textContent=a;
+    history.push(turn,{role:'model',parts:[{text:a}]});
+    const u=new SpeechSynthesisUtterance(a);u.lang='fa-IR';speechSynthesis.speak(u);
+  }catch(e){out.textContent='خطا: '+e.message;$('q').value=text}
+  busy=false;
+}
+$('send').onclick=send;
+$('q').onkeydown=e=>{if(e.key==='Enter')send()};
+$('mic').onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){add('این مرورگر تشخیص صدا ندارد. با Chrome باز کن.');return}
+  speechSynthesis.cancel();
+  const rec=new SR();rec.lang='fa-IR';
+  rec.onresult=e=>{$('q').value=e.results[0][0].transcript;send()};
+  rec.onerror=e=>add('خطای میکروفون: '+e.error);
+  rec.start();
+};
+</script>
+</body>
+</html>
